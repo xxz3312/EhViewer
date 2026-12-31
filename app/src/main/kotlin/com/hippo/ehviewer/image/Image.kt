@@ -59,7 +59,7 @@ import kotlin.concurrent.atomics.updateAndFetch
 import okio.Path
 import splitties.init.appCtx
 
-class Image private constructor(image: CoilImage, private val src: ImageSource) {
+class Image private constructor(image: CoilImage, private val src: ImageSource, val decodeTargetWidth: Int) {
     val refcnt = AtomicInt(1)
 
     fun pin() = refcnt.updateAndFetch { if (it != 0) it + 1 else 0 } != 0
@@ -90,10 +90,11 @@ class Image private constructor(image: CoilImage, private val src: ImageSource) 
     }
 
     companion object {
-        private val targetWidth = appCtx.resources.displayMetrics.widthPixels * 3
-        private val sizeResolver = SizeResolver(Size(targetWidth, Dimension.Undefined))
+        val defaultTargetWidth
+            get() = appCtx.resources.displayMetrics.widthPixels.coerceAtLeast(1) * 3
 
-        private suspend fun Either<ByteBufferSource, PathSource>.decodeCoil(checkExtraneousAds: Boolean): CoilImage {
+        private suspend fun Either<ByteBufferSource, PathSource>.decodeCoil(checkExtraneousAds: Boolean, targetWidth: Int): CoilImage {
+            val sizeResolver = SizeResolver(Size(targetWidth, Dimension.Undefined))
             val request = with(appCtx) {
                 imageRequest {
                     onLeft { data(it.source) }
@@ -113,7 +114,7 @@ class Image private constructor(image: CoilImage, private val src: ImageSource) 
             }
         }
 
-        suspend fun decode(src: ImageSource, checkExtraneousAds: Boolean = false): Image {
+        suspend fun decode(src: ImageSource, checkExtraneousAds: Boolean = false, targetWidth: Int = defaultTargetWidth): Image {
             val image = when (src) {
                 is PathSource -> {
                     if (isAtLeastP && !isAtLeastU) {
@@ -122,22 +123,22 @@ class Image private constructor(image: CoilImage, private val src: ImageSource) 
                             if (isGif(fd)) {
                                 return bracketCase(
                                     { mmap(fd)!! },
-                                    { buffer -> decode(byteBufferSource(buffer) { munmap(buffer).also { src.close() } }, checkExtraneousAds) },
+                                    { buffer -> decode(byteBufferSource(buffer) { munmap(buffer).also { src.close() } }, checkExtraneousAds, targetWidth) },
                                     { buffer, case -> if (case !is ExitCase.Completed) munmap(buffer) },
                                 )
                             }
                         }
                     }
-                    src.right().decodeCoil(checkExtraneousAds)
+                    src.right().decodeCoil(checkExtraneousAds, targetWidth)
                 }
                 is ByteBufferSource -> {
                     if (isAtLeastP && !isAtLeastU) {
                         rewriteGifSource(src.source)
                     }
-                    src.left().decodeCoil(checkExtraneousAds)
+                    src.left().decodeCoil(checkExtraneousAds, targetWidth)
                 }
             }
-            return Image(image, src).apply {
+            return Image(image, src, targetWidth).apply {
                 if (innerImage is BitmapImage) src.close()
             }
         }

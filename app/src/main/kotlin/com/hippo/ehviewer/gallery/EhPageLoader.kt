@@ -33,6 +33,8 @@ suspend inline fun <T> useEhPageLoader(
 
                 override fun openSource(index: Int) = queen.spiderDen.getImageSource(index)
 
+                override fun onViewportChanged(visible: List<Int>, upcoming: List<Int>) = queen.prioritizeReadPages(visible, upcoming)
+
                 override fun prefetchPages(pages: List<Int>, bounds: IntRange) = queen.preloadPages(pages, bounds)
 
                 override fun onRequest(index: Int, force: Boolean, orgImg: Boolean) = queen.request(index, force, orgImg)
@@ -46,6 +48,8 @@ suspend inline fun <T> useEhPageLoader(
                 }
 
                 override fun onPageReady(index: Int) = notifySourceReady(index)
+
+                override fun onPageSuccess(index: Int, finished: Int, downloaded: Int, total: Int) = notifySourceReady(index)
 
                 override fun onPageFailure(index: Int, error: String?, finished: Int, downloaded: Int, total: Int) = notifyPageFailed(index, error)
             }

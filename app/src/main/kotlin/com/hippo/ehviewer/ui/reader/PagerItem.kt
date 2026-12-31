@@ -62,16 +62,15 @@ fun PagerItem(
     modifier: Modifier = Modifier,
     contentModifier: Modifier = Modifier,
 ) {
-    LaunchedEffect(Unit) {
-        pageLoader.request(page.index)
+    LaunchedEffect(page, pageLoader) {
         // In case page loader restart
         page.statusFlow.drop(1).collect {
             if (page.statusFlow.value == PageStatus.Queued) {
-                pageLoader.request(page.index)
+                pageLoader.requestIfVisible(page.index)
             }
         }
     }
-    DisposableEffect(Unit) {
+    DisposableEffect(page, pageLoader) {
         onDispose {
             pageLoader.cancelRequest(page.index)
         }
@@ -88,7 +87,7 @@ fun PagerItem(
         }
         is PageStatus.Ready -> {
             val image = state.image
-            var painter by remember { mutableStateOf<Painter?>(null) }
+            var painter by remember(image) { mutableStateOf<Painter?>(null) }
             LaunchedEffect(image) {
                 if (image.pin()) {
                     painter = image.toPainter()
@@ -96,7 +95,7 @@ fun PagerItem(
                         awaitCancellation()
                     } finally {
                         if (image.unpin()) {
-                            pageLoader.notifyPageWait(page.index)
+                            pageLoader.notifyPageWait(page.index, image)
                         }
                     }
                 }

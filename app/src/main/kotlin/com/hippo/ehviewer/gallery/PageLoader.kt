@@ -13,10 +13,10 @@ import com.hippo.ehviewer.image.Image
 import com.hippo.ehviewer.image.ImageSource
 import com.hippo.ehviewer.util.FileUtils
 import com.hippo.ehviewer.util.OSUtils
+import com.hippo.ehviewer.util.ReaderPriorityGate
 import com.hippo.ehviewer.util.detectAds
 import com.hippo.ehviewer.util.displayString
 import java.util.concurrent.locks.ReentrantReadWriteLock
-import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.read
 import kotlin.concurrent.write
 import kotlinx.coroutines.CancellationException
@@ -26,8 +26,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import moe.tarsin.coroutines.NamedMutex
 import moe.tarsin.coroutines.withLock
 import okio.Path
@@ -41,7 +39,36 @@ abstract class PageLoader(val scope: CoroutineScope, val info: GalleryInfo?, sta
 
     private val jobs = mutableIntObjectMapOf<Job>()
     private val mutex = NamedMutex<Int>()
-    private val semaphore = Semaphore(4)
+    private val decodeGate = ReaderPriorityGate(4)
+    private val lock = ReentrantReadWriteLock()
+    private var generation = 0
+    private var closed = false
+
+    private data class Viewport(
+        val visible: List<Int>,
+        val nearby: List<Int>,
+        val width: Int,
+        val doublePage: Boolean,
+        val fullWidthPages: Set<Int>,
+        val originalScale: Boolean,
+    ) {
+        fun targetWidth(index: Int): Int {
+            if (width <= 0) return Image.defaultTargetWidth
+            if (originalScale) return maxOf(Image.defaultTargetWidth, width * 3)
+            val pageWidth = if (doublePage && index !in fullWidthPages) width / 2 else width
+            return pageWidth.coerceAtLeast(1) * 3
+        }
+
+        fun priority(index: Int): Int = when (index) {
+            in visible -> 0
+            in nearby -> 1 + nearby.indexOf(index)
+            else -> Int.MAX_VALUE
+        }
+    }
+
+    @Volatile
+    private var viewport = Viewport(listOf(this.startPage), emptyList(), 0, false, emptySet(), false)
+    private var forward = true
 
     private val cache = SieveCache<Int, Image>(
         maxSize = if (isAtLeastO) {
@@ -53,30 +80,41 @@ abstract class PageLoader(val scope: CoroutineScope, val info: GalleryInfo?, sta
         onEntryRemoved = { k, o, n, _ -> if (o.unpin()) n ?: notifyPageWait(k) },
     )
 
-    private suspend fun atomicallyDecodeAndUpdate(index: Int) {
+    private suspend fun atomicallyDecodeAndUpdate(index: Int, width: Int, epoch: Int) {
         bracketCase(
             { openSource(index) },
             { src ->
                 withNonCancellableContext {
-                    notifyPageSucceed(index, Image.decode(src, hasAds && detectAds(index, size)))
+                    val image = Image.decode(src, hasAds && detectAds(index, size), width)
+                    lock.write {
+                        if (!closed && epoch == generation && viewport.priority(index) != Int.MAX_VALUE) {
+                            notifyPageSucceed(index, image)
+                        } else {
+                            image.unpin()
+                        }
+                    }
                 }
             },
             { src, case -> if (case !is ExitCase.Completed) src.close() },
         )
     }
 
-    private val lock = ReentrantReadWriteLock()
-
     val pages = (0 until size).map { Page(it) }
 
     private val prefetchPageCount = Settings.preloadImage.value
 
     fun restart() {
-        lock.write { cache.evictAll() }
-        pages.forEach(Page::reset)
+        synchronized(jobs) {
+            lock.write {
+                generation++
+                cache.evictAll()
+                pages.forEach(Page::reset)
+            }
+            jobs.forEach { _, job -> job.cancel() }
+            jobs.clear()
+        }
+        viewport.visible.forEach(::request)
     }
-
-    private val prevIndex = AtomicInt(-1)
 
     fun retryPage(index: Int, orgImg: Boolean = false) {
         notifyPageWait(index)
@@ -86,16 +124,27 @@ abstract class PageLoader(val scope: CoroutineScope, val info: GalleryInfo?, sta
 
     protected abstract fun prefetchPages(pages: List<Int>, bounds: IntRange)
 
+    protected open fun onViewportChanged(visible: List<Int>, upcoming: List<Int>) = Unit
+
     protected abstract fun onRequest(index: Int, force: Boolean = false, orgImg: Boolean = false)
 
-    fun notifyPageWait(index: Int) {
-        pages[index].reset()
+    fun notifyPageWait(index: Int, image: Image? = null) {
+        pages[index].statusFlow.update { status ->
+            if (image == null || (status is PageStatus.Ready && status.image === image) ||
+                (status is PageStatus.Blocked && status.ad === image)
+            ) {
+                PageStatus.Queued
+            } else {
+                status
+            }
+        }
     }
 
     fun notifyPagePercent(index: Int, percent: Float) {
         pages[index].statusFlow.update {
             when (it) {
                 is PageStatus.Loading -> it.apply { progress.update { percent } }
+                is PageStatus.Ready, is PageStatus.Blocked -> it
                 else -> PageStatus.Loading(MutableStateFlow(percent))
             }
         }
@@ -111,7 +160,15 @@ abstract class PageLoader(val scope: CoroutineScope, val info: GalleryInfo?, sta
     }
 
     override fun close() {
-        lock.write { cache.evictAll() }
+        synchronized(jobs) {
+            lock.write {
+                closed = true
+                generation++
+                cache.evictAll()
+            }
+            jobs.forEach { _, job -> job.cancel() }
+            jobs.clear()
+        }
         info?.run {
             progressScope.launch {
                 EhDB.putReadProgress(gid, startPage)
@@ -127,53 +184,103 @@ abstract class PageLoader(val scope: CoroutineScope, val info: GalleryInfo?, sta
         FileUtils.sanitizeFilename("$title - ${index + 1}.${it.lowercase()}")
     }
 
-    fun request(index: Int) {
-        val prefetchRange = if (index >= prevIndex.load()) {
-            index + 1..(index + prefetchPageCount).coerceAtMost(size - 1)
-        } else {
-            index - 1 downTo (index - prefetchPageCount).coerceAtLeast(0)
+    /** Called by the real viewport, not by off-screen pager compositions. */
+    fun updateViewport(visible: List<Int>, width: Int, doublePage: Boolean, fullWidthPages: Set<Int>, originalScale: Boolean) {
+        val foreground = visible.filter { it in pages.indices }.distinct().sorted()
+        if (foreground.isEmpty() || width <= 0) return
+        val previous = viewport.visible
+        if (foreground.first() != previous.first()) {
+            forward = foreground.first() > previous.first()
         }
-        prevIndex.store(index)
-        val image = lock.read { cache[index] }
-        if (image != null) {
-            notifyPageSucceed(index, image, false)
+        val upcoming = if (forward) {
+            (foreground.last() + 1..(foreground.last() + prefetchPageCount).coerceAtMost(size - 1)).toList()
         } else {
-            notifyPageWait(index)
-            onRequest(index)
+            (foreground.first() - 1 downTo (foreground.first() - prefetchPageCount).coerceAtLeast(0)).toList()
         }
-
-        // Prefetch to disk
-        val pagesAbsent = prefetchRange.filter {
-            when (pages[it].status) {
-                PageStatus.Queued, is PageStatus.Error -> true
+        // Decode only a small part of the existing disk read-ahead window.
+        // In book mode prepare the next spread; no extra network pages are added.
+        val nearby = upcoming.take(2)
+        val next = Viewport(foreground, nearby, width, doublePage, fullWidthPages, originalScale)
+        if (next == viewport) return
+        viewport = next
+        decodeGate.prioritiesChanged()
+        onViewportChanged(foreground, upcoming)
+        synchronized(jobs) {
+            jobs.forEach { index, job ->
+                if (next.priority(index) == Int.MAX_VALUE) job.cancel()
+            }
+        }
+        foreground.forEach { index ->
+            if (pages[index].status !is PageStatus.Error) request(index)
+        }
+        val pending = upcoming.filter { index ->
+            when (pages[index].status) {
+                PageStatus.Queued, is PageStatus.Loading -> true
                 else -> false
             }
         }
-        val start = if (prefetchRange.step > 0) prefetchRange.first else prefetchRange.last
-        val end = if (prefetchRange.step > 0) prefetchRange.last else prefetchRange.first
-        prefetchPages(pagesAbsent, start - 5..end + 5)
+        val first = minOf(foreground.first(), upcoming.minOrNull() ?: foreground.first())
+        val last = maxOf(foreground.last(), upcoming.maxOrNull() ?: foreground.last())
+        prefetchPages(pending, (first - 5).coerceAtLeast(0)..(last + 5).coerceAtMost(size - 1))
+    }
+
+    fun requestIfVisible(index: Int) {
+        if (index in viewport.visible) request(index)
+    }
+
+    fun request(index: Int) {
+        val width = viewport.targetWidth(index)
+        val available = lock.write {
+            if (closed) return
+            val image = cache[index]
+            if (image != null && image.decodeTargetWidth >= width) {
+                if (pages[index].status == PageStatus.Queued) notifyPageSucceed(index, image, false)
+                true
+            } else {
+                false
+            }
+        }
+        if (!available) onRequest(index)
     }
 
     fun cancelRequest(index: Int) {
-        jobs[index]?.cancel()
+        synchronized(jobs) {
+            if (viewport.priority(index) == Int.MAX_VALUE) jobs[index]?.cancel()
+        }
     }
 
     abstract fun save(index: Int, file: Path): Boolean
 
     fun notifySourceReady(index: Int) = synchronized(jobs) {
-        if (jobs[index]?.isActive != true) {
-            jobs[index] = scope.launch {
-                try {
-                    mutex.withLock(index) {
-                        semaphore.withPermit {
-                            atomicallyDecodeAndUpdate(index)
+        if (viewport.priority(index) == Int.MAX_VALUE) {
+            if (pages[index].status is PageStatus.Loading) notifyPageWait(index)
+            return@synchronized
+        }
+        if (jobs[index]?.isActive == true) return@synchronized
+        val epoch = lock.read { if (closed) null else generation } ?: return@synchronized
+        jobs[index] = scope.launch(Dispatchers.IO) {
+            try {
+                mutex.withLock(index) {
+                    decodeGate.withPermit({ viewport.priority(index) }) {
+                        while (viewport.priority(index) != Int.MAX_VALUE) {
+                            val width = viewport.targetWidth(index)
+                            val needsDecode = lock.write {
+                                !closed && epoch == generation && (cache[index]?.decodeTargetWidth ?: 0) < width
+                            }
+                            if (!needsDecode) break
+                            atomicallyDecodeAndUpdate(index, width, epoch)
+                            // A spread can become full width while its first bitmap is decoding.
+                            if (viewport.targetWidth(index) <= width) break
                         }
                     }
-                } catch (e: Throwable) {
-                    if (e is CancellationException) {
-                        notifyPageFailed(index, null)
-                        throw e
-                    } else {
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                lock.write {
+                    if (!closed && epoch == generation && viewport.priority(index) != Int.MAX_VALUE &&
+                        cache[index] == null
+                    ) {
                         notifyPageFailed(index, e.displayString())
                     }
                 }

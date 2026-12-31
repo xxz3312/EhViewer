@@ -33,7 +33,9 @@ import com.hippo.ehviewer.client.EhUrl.referer
 import com.hippo.ehviewer.client.EhUtils
 import com.hippo.ehviewer.client.exception.FatalException
 import com.hippo.ehviewer.client.exception.QuotaExceededException
+import com.hippo.ehviewer.util.ReaderPriorityGate
 import com.hippo.ehviewer.util.displayString
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.decrementAndFetch
 import kotlin.concurrent.atomics.incrementAndFetch
@@ -47,12 +49,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import moe.tarsin.coroutines.runSuspendCatching
 import okio.FileNotFoundException
 import okio.Path
@@ -275,6 +277,10 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
         }
     }
 
+    fun prioritizeReadPages(visible: List<Int>, upcoming: List<Int>) {
+        mWorkerScope.prioritize(visible, upcoming)
+    }
+
     fun preloadPages(pages: List<Int>, pair: IntRange) {
         mWorkerScope.updateRAList(pages, pair)
     }
@@ -462,7 +468,19 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
 
     private val mWorkerScope = object {
         private val jobs = hashMapOf<Int, Job>()
-        private val semaphore = Semaphore(Settings.multiThreadDownload.value)
+        private val downloadGate = ReaderPriorityGate(Settings.multiThreadDownload.value)
+        private val activeTransfers = ConcurrentHashMap<Int, Job>()
+
+        @Volatile
+        private var readPriority = emptyMap<Int, Int>()
+
+        fun prioritize(visible: List<Int>, upcoming: List<Int>) {
+            readPriority = buildMap {
+                visible.forEach { put(it, 0) }
+                upcoming.forEachIndexed { i, index -> put(index, i + 1) }
+            }
+            downloadGate.prioritiesChanged()
+        }
         private val pTokenLock = Mutex()
         private var showKey: String? = null
         private val showKeyLock = Mutex()
@@ -482,12 +500,16 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
             if (isDownloadMode) return
             synchronized(jobs) {
                 jobs.forEach { (i, job) ->
-                    if (i !in aliveBound) {
-                        job.cancel()
+                    // Do not discard a transfer that already consumed a page request.
+                    // Cancel only queued work that no longer belongs to the viewport.
+                    if (i !in aliveBound && !activeTransfers.containsKey(i)) {
+                        job.cancel(CancellationException(READ_AHEAD_CANCELLED))
                     }
                 }
                 list.forEach {
-                    if (pageStates[it] != STATE_FINISHED && jobs[it]?.isActive != true) {
+                    if (pageStates[it] == STATE_FINISHED) {
+                        notifyPageReady(it)
+                    } else if (jobs[it]?.isActive != true) {
                         doLaunchDownloadJob(it, false)
                     }
                 }
@@ -501,14 +523,20 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
             if (currentJob?.isActive != true) {
                 jobs[index] = launch {
                     runCatching {
-                        semaphore.withPermit {
-                            doInJob(index, force, orgImg, skipHath)
+                        downloadGate.withPermit({ readPriority[index] ?: Int.MAX_VALUE }) {
+                            val job = currentCoroutineContext().job
+                            activeTransfers[index] = job
+                            try {
+                                doInJob(index, force, orgImg, skipHath)
+                            } finally {
+                                activeTransfers.remove(index, job)
+                            }
                         }
                     }.onFailure {
                         if (it is CancellationException) {
                             if (mReadReference > 0) {
                                 logcat(WORKER_DEBUG_TAG) { "Download image $index cancelled" }
-                                if (it.message != FORCE_RETRY) {
+                                if (it.message != FORCE_RETRY && it.message != READ_AHEAD_CANCELLED) {
                                     updatePageState(index, STATE_FAILED, "Cancelled")
                                 }
                             }
@@ -659,6 +687,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
 
 private val Url509Regex = Regex("https://(?:ehgt\\.org/|exhentai\\.org/im)g/509s?\\.gif")
 private const val FORCE_RETRY = "Force retry"
+private const val READ_AHEAD_CANCELLED = "Read-ahead no longer needed"
 private const val WORKER_DEBUG_TAG = "SpiderQueenWorker"
 
 private fun check509(url: String) {

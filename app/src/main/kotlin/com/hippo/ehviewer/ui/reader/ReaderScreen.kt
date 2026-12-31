@@ -254,6 +254,23 @@ fun ReaderScreen(pageLoader: PageLoader, info: BaseGalleryInfo?, archivePath: St
     val syncState = rememberSliderPagerDoubleSyncState(lazyListState, pagerState, pageLoader, spreadLayout)
     var appbarVisible by remember { mutableStateOf(false) }
     val isWebtoon by rememberUpdatedState(ReadingModeType.isWebtoon(readingMode))
+    val originalScale by Settings.imageScaleType.collectAsState { it == 5 }
+    LaunchedEffect(pageLoader, pagerState, lazyListState, spreadLayout, isWebtoon, activeWidePages, originalScale) {
+        snapshotFlow {
+            if (isWebtoon) {
+                val layout = lazyListState.layoutInfo
+                val visible = layout.visibleItemsInfo.map { it.index }
+                visible to layout.viewportSize.width
+            } else {
+                val index = pagerState.currentPage
+                val first = spreadLayout?.firstPage(index) ?: index
+                val last = spreadLayout?.lastPage(index) ?: first
+                (first..last).toList() to pagerState.layoutInfo.viewportSize.width
+            }
+        }.collect { (visible, width) ->
+            pageLoader.updateViewport(visible, width, doublePage, activeWidePages, originalScale && !doublePage && !isWebtoon)
+        }
+    }
     val focusRequester = remember { FocusRequester() }
     Box(
         Modifier.keyEventHandler(
