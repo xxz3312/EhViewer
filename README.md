@@ -27,7 +27,7 @@
     <img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="LICENSE">
   </a>
   <a href="https://github.com/xxz3312/EhViewer/releases">
-    <img src="https://img.shields.io/badge/release-1.15.0-blue" alt="Release">
+    <img src="https://img.shields.io/badge/release-1.15.1-blue" alt="Release">
   </a>
   <a href="https://github.com/xxz3312/EhViewer/issues">
     <img src="https://img.shields.io/badge/issues-GitHub-blue" alt="Issues">
@@ -78,7 +78,7 @@
 <img alt="Get it on GitHub" src="https://github.com/FooIbar/EhViewer-art/blob/master/get-it-on-github.svg" width="200px"/>
 </a>
 
-[1.15.0 更新说明](/docs/releases/1.15.0.md)
+[1.15.1 更新说明](/docs/releases/1.15.1.md) · [1.15.0 更新说明](/docs/releases/1.15.0.md)
 
 ## 编译
 
