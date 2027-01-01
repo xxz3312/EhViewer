@@ -131,7 +131,9 @@ data class ListUrlBuilder(
         category = params["f_cats"]?.toIntOrNull()?.let(EhUtils::invCategory) ?: EhUtils.NONE,
         mKeyword = params["f_search"],
     ) {
-        if (params["advsearch"] == "1") {
+        val hasAdvancedOptions = listOf("f_sh", "f_sto", "f_sfl", "f_sfu", "f_sft", "f_srdd", "f_spf", "f_spt")
+            .any { it in params.names() }
+        if (params["advsearch"] != "0" && (params["advsearch"] == "1" || hasAdvancedOptions)) {
             advanceSearch = 0
             if (params["f_sh"] == "on") {
                 advanceSearch = advanceSearch or AdvanceTable.SH
@@ -172,27 +174,34 @@ data class ListUrlBuilder(
                     }
                 }
             }
-            addQueryParameterIfNotBlank("f_search", query)
+            val searchFlags = advanceSearch.coerceAtLeast(0)
+            val hasAdvancedOptions = searchFlags != 0 || minRating > 0 || pageFrom > 0 || pageTo > 0
+            // The server expects f_search even for an empty advanced search.
+            if (hasAdvancedOptions) {
+                addQueryParameter("f_search", query.orEmpty())
+            } else {
+                addQueryParameterIfNotBlank("f_search", query)
+            }
             addQueryParameterIfNotBlank("prev", prev)
             addQueryParameterIfNotBlank("next", next)
             addQueryParameterIfNotBlank("seek", jumpTo)
             addQueryParameterIfNotBlank("range", range.takeIf { it > 0 }?.toString())
             // Advance search
-            if (advanceSearch > 0 || minRating > 0 || pageFrom > 0 || pageTo > 0) {
+            if (hasAdvancedOptions) {
                 addQueryParameter("advsearch", "1")
-                if (advanceSearch and AdvanceTable.SH != 0) {
+                if (searchFlags and AdvanceTable.SH != 0) {
                     addQueryParameter("f_sh", "on")
                 }
-                if (advanceSearch and AdvanceTable.STO != 0) {
+                if (searchFlags and AdvanceTable.STO != 0) {
                     addQueryParameter("f_sto", "on")
                 }
-                if (advanceSearch and AdvanceTable.SFL != 0) {
+                if (searchFlags and AdvanceTable.SFL != 0) {
                     addQueryParameter("f_sfl", "on")
                 }
-                if (advanceSearch and AdvanceTable.SFU != 0) {
+                if (searchFlags and AdvanceTable.SFU != 0) {
                     addQueryParameter("f_sfu", "on")
                 }
-                if (advanceSearch and AdvanceTable.SFT != 0) {
+                if (searchFlags and AdvanceTable.SFT != 0) {
                     addQueryParameter("f_sft", "on")
                 }
                 // Set min star

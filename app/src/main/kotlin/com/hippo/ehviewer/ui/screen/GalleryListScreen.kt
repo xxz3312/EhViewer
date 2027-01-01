@@ -87,7 +87,6 @@ import com.ehviewer.core.ui.util.thenIf
 import com.ehviewer.core.util.launch
 import com.ehviewer.core.util.launchIO
 import com.ehviewer.core.util.onEachLatest
-import com.ehviewer.core.util.withUIContext
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.asMutableState
@@ -176,6 +175,16 @@ fun AnimatedVisibilityScope.GalleryListScreen(
 
     LaunchedEffect(urlBuilder) {
         if (urlBuilder.category != EhUtils.NONE) category = urlBuilder.category
+        if (urlBuilder.advanceSearch >= 0) {
+            advancedSearchOption = AdvancedSearchOption(
+                advanceSearch = urlBuilder.advanceSearch,
+                minRating = urlBuilder.minRating.coerceAtLeast(0),
+                fromPage = urlBuilder.pageFrom.coerceAtLeast(0),
+                toPage = urlBuilder.pageTo.coerceAtLeast(0),
+            )
+        } else {
+            advancedSearchOption = advancedSearchOption.copy(advanceSearch = 0)
+        }
         var keyword = urlBuilder.keyword.takeUnless { urlBuilder.mode == MODE_TOPLIST }.orEmpty()
         if (urlBuilder.mode == MODE_TAG) {
             keyword = wrapTagKeyword(keyword)
@@ -438,7 +447,7 @@ fun AnimatedVisibilityScope.GalleryListScreen(
         override val destination = ProgressScreenDestination(gid, pToken, page)
     }
 
-    fun onApplySearch(query: String) = launchIO {
+    fun onApplySearch(query: String) {
         val builder = ListUrlBuilder()
         val oldMode = urlBuilder.mode
         // If it's MODE_SUBSCRIPTION, keep it
@@ -454,8 +463,10 @@ fun AnimatedVisibilityScope.GalleryListScreen(
         when (oldMode) {
             MODE_TOPLIST, MODE_WHATS_HOT -> {
                 // Wait for search view to hide
-                delay(300)
-                withUIContext { navigate(builder.asDst()) }
+                launch {
+                    delay(300)
+                    navigate(builder.asDst())
+                }
             }
             else -> {
                 urlBuilder = builder

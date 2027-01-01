@@ -465,13 +465,21 @@ object EhEngine {
     }.fetchUsingAsText(GalleryTokenApiParser::parse)
 
     private suspend fun MutableList<BaseGalleryInfo>.fillInfo(url: String, filter: Boolean = false) = with(EhFilter) {
-        if (filter) removeAllSuspend { filterTitle(it) || filterUploader(it) }
+        // Apply the user's per-search exclusions to the local filter pass as well.
+        val parameters = Url(url).parameters
+        val filterUploaders = filter && parameters["f_sfu"] != "on"
+        val filterTags = filter && parameters["f_sft"] != "on"
+        if (filter) removeAllSuspend { filterTitle(it) || filterUploaders && filterUploader(it) }
         val hasTags = any { !it.simpleTags.isNullOrEmpty() }
         val hasPages = any { it.pages != 0 }
         val hasRated = any { it.rated }
-        val needApi = filter && needTags() && !hasTags || Settings.showGalleryPages.value && !hasPages || hasRated
+        val needApi = filterTags && needTags() && !hasTags || Settings.showGalleryPages.value && !hasPages || hasRated
         if (needApi) fillGalleryListByApi(this@fillInfo, url)
-        if (filter) removeAllSuspend { filterUploader(it) || filterTag(it) || filterTagNamespace(it) }
+        if (filterUploaders || filterTags) {
+            removeAllSuspend {
+                filterUploaders && filterUploader(it) || filterTags && (filterTag(it) || filterTagNamespace(it))
+            }
+        }
         forEach {
             if (it.favoriteSlot == GalleryInfo.NOT_FAVORITED && EhDB.containLocalFavorites(it.gid)) {
                 it.favoriteSlot = GalleryInfo.LOCAL_FAVORITED
