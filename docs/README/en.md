@@ -27,7 +27,7 @@
     <img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="LICENSE">
   </a>
   <a href="https://github.com/xxz3312/EhViewer/releases">
-    <img src="https://img.shields.io/badge/release-1.15.0-blue" alt="Release">
+    <img src="https://img.shields.io/badge/release-1.15.1-blue" alt="Release">
   </a>
   <a href="https://github.com/xxz3312/EhViewer/issues">
     <img src="https://img.shields.io/badge/issues-GitHub-blue" alt="Issues">
@@ -60,9 +60,7 @@
 
 # Description
 
-A modern EhViewer fork dedicated to high performance, maintained by **kaede**.
-
-with [Material 3 Expressive](https://m3.material.io/) and [Dynamic Color](https://m3.material.io/styles/color/dynamic-color/overview) support.
+An EhViewer fork built with [Material 3 Expressive (M3E)](https://m3.material.io/), maintained by **kaede**, with a focus on modern design, tablet usability and reader performance.
 
 - Material 3 Expressive, dynamic color, light/dark themes and a new adaptive themed launcher icon.
 - Four primary destinations; bottom navigation on phones and a fixed navigation rail on tablets. Swipe between Home, Subscriptions, Popular, Toplists and History.
@@ -72,13 +70,13 @@ with [Material 3 Expressive](https://m3.material.io/) and [Dynamic Color](https:
 
 # Download
 
-This fork builds the Default variant only: Android 8.0 (API 26) or later, ARM64 (`arm64-v8a`), targeting Android 17 (API 37) with 16 KiB page-size support.
+This fork builds the Default variant only: Android 8.0 (API 26) or later, ARM64 (`arm64-v8a`), targeting Android 17 (API 37).
 
 <a href="https://github.com/xxz3312/EhViewer/releases">
 <img alt="Get it on GitHub" src="https://github.com/FooIbar/EhViewer-art/blob/master/get-it-on-github.svg" width="200px"/>
 </a>
 
-[1.15.0 Release notes](/docs/releases/1.15.0.md)
+[1.15.1 Release notes](/docs/releases/1.15.1.md) · [1.15.0 Release notes](/docs/releases/1.15.0.md)
 
 ## Build
 
@@ -90,7 +88,7 @@ Use JDK 21, Android SDK 37, the NDK/CMake versions configured by the project and
 ./gradlew spotlessCheck lintDefaultRelease
 ```
 
-The APK is located at `app/build/outputs/apk/default/release/app-default-release.apk`. To regenerate the baseline profile, connect an ARM64 Android device and run `./gradlew generateBaselineProfile`. The release workflow checks 16 KiB alignment and APK signing before publishing.
+The APK is located at `app/build/outputs/apk/default/release/app-default-release.apk`. To regenerate the baseline profile, connect an ARM64 Android device and run `./gradlew generateBaselineProfile`. The release workflow checks compatibility and APK signing before publishing.
 
 # Screenshot
 

@@ -27,7 +27,7 @@
     <img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="LICENSE">
   </a>
   <a href="https://github.com/xxz3312/EhViewer/releases">
-    <img src="https://img.shields.io/badge/release-1.15.0-blue" alt="Release">
+    <img src="https://img.shields.io/badge/release-1.15.1-blue" alt="Release">
   </a>
   <a href="https://github.com/xxz3312/EhViewer/issues">
     <img src="https://img.shields.io/badge/issues-GitHub-blue" alt="Issues">
@@ -60,9 +60,7 @@
 
 # 說明
 
-致力於輕量化與良好效能表現的 EhViewer 分支，由 **kaede** 維護。
-
-已適配 [Material 3 Expressive](https://m3.material.io/) 及其[動態取色系統](https://m3.material.io/styles/color/dynamic-color/overview)。
+採用 [Material 3 Expressive（M3E）](https://m3.material.io/) 設計語言的 EhViewer 分支，由 **kaede** 維護，注重現代介面、平板體驗與閱讀效能。
 
 - M3 Expressive 介面、動態色彩、深淺色模式與全新 Eh 自適應主題圖示。
 - 手機四項底部導覽、平板固定側欄；首頁、訂閱、熱門、排行及歷史支援滑動切換。
@@ -72,13 +70,13 @@
 
 # 下載
 
-本分支僅建置標準版：Android 8.0（API 26）以上，64 位元 ARM（`arm64-v8a`），適配 Android 17（API 37）及 16 KiB 記憶體頁面。
+本分支僅建置標準版：Android 8.0（API 26）以上，64 位元 ARM（`arm64-v8a`），適配 Android 17（API 37）。
 
 <a href="https://github.com/xxz3312/EhViewer/releases">
 <img alt="Get it on GitHub" src="https://github.com/FooIbar/EhViewer-art/blob/master/get-it-on-github.svg" width="200px"/>
 </a>
 
-[1.15.0 更新說明](/docs/releases/1.15.0.md)
+[1.15.1 更新說明](/docs/releases/1.15.1.md) · [1.15.0 更新說明](/docs/releases/1.15.0.md)
 
 # 截圖
 

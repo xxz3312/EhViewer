@@ -28,7 +28,7 @@
     <img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="LICENSE">
   </a>
   <a href="https://github.com/xxz3312/EhViewer/releases">
-    <img src="https://img.shields.io/badge/release-1.15.0-blue" alt="Release">
+    <img src="https://img.shields.io/badge/release-1.15.1-blue" alt="Release">
   </a>
   <a href="https://github.com/xxz3312/EhViewer/issues">
     <img src="https://img.shields.io/badge/issues-GitHub-blue" alt="Issues">
@@ -61,9 +61,7 @@
 
 # 説明
 
-軽量で高性能な EhViewer のフォークです。**kaede** がメンテナンスしています。
-
-[Material 3 Expressive](https://m3.material.io/) と[ダイナミックカラー](https://m3.material.io/styles/color/dynamic-color/overview)に対応しています。
+[Material 3 Expressive（M3E）](https://m3.material.io/) を採用した EhViewer のフォークです。**kaede** がメンテナンスし、モダンなデザイン、タブレットでの使いやすさ、閲覧性能を重視しています。
 
 - Material 3 Expressive、ダイナミックカラー、ライト・ダークテーマ、新しい Eh アダプティブアイコン。
 - スマートフォンの4項目ボトムナビゲーション、タブレットの固定ナビゲーションレール、ホーム内タブのスワイプ切り替え。
@@ -73,13 +71,13 @@
 
 # ダウンロード
 
-このフォークは Default 版のみをビルドします。Android 8.0（API 26）以降、ARM64（`arm64-v8a`）に対応し、Android 17（API 37）および 16 KiB メモリページをサポートします。
+このフォークは Default 版のみをビルドします。Android 8.0（API 26）以降、ARM64（`arm64-v8a`）に対応し、Android 17（API 37）をサポートします。
 
 <a href="https://github.com/xxz3312/EhViewer/releases">
 <img alt="Get it on GitHub" src="https://github.com/FooIbar/EhViewer-art/blob/master/get-it-on-github.svg" width="200px"/>
 </a>
 
-[1.15.0 リリースノート](/docs/releases/1.15.0.md)
+[1.15.1 リリースノート](/docs/releases/1.15.1.md) · [1.15.0 リリースノート](/docs/releases/1.15.0.md)
 
 # スクリーンショット
 

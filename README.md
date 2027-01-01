@@ -60,9 +60,7 @@
 
 # 描述
 
-致力于高性能的现代 EhViewer 分支，由 **kaede** 维护。
-
-已适配 [Material 3 Expressive](https://m3.material.io/) 及其[动态取色系统](https://m3.material.io/styles/color/dynamic-color/overview)。
+采用 [Material 3 Expressive（M3E）](https://m3.material.io/) 设计语言的 EhViewer 分支，由 **kaede** 维护，注重现代界面、平板体验与阅读性能。
 
 - M3 Expressive 界面，支持系统动态取色、深浅色模式及新款 Eh 自适应主题图标。
 - 手机四项底栏、平板固定侧栏；主页、订阅、热门、排行、历史支持滑动切换。
@@ -72,7 +70,7 @@
 
 # 下载
 
-本分支仅构建标准版：Android 8.0（API 26）及以上，64 位 ARM（`arm64-v8a`），适配 Android 17（API 37）及 16 KiB 内存页。
+本分支仅构建标准版：Android 8.0（API 26）及以上，64 位 ARM（`arm64-v8a`），适配 Android 17（API 37）。
 
 <a href="https://github.com/xxz3312/EhViewer/releases">
 <img alt="Get it on GitHub" src="https://github.com/FooIbar/EhViewer-art/blob/master/get-it-on-github.svg" width="200px"/>
@@ -90,7 +88,7 @@
 ./gradlew spotlessCheck lintDefaultRelease
 ```
 
-APK 输出于 `app/build/outputs/apk/default/release/app-default-release.apk`。如需重新生成基准配置文件，请连接 ARM64 Android 设备并运行 `./gradlew generateBaselineProfile`。正式发布前自动验证 16 KiB 对齐和 APK 签名。
+APK 输出于 `app/build/outputs/apk/default/release/app-default-release.apk`。如需重新生成基准配置文件，请连接 ARM64 Android 设备并运行 `./gradlew generateBaselineProfile`。正式发布前自动进行兼容性与 APK 签名检查。
 
 # 截图
 
